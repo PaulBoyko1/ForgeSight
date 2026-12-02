@@ -53,6 +53,24 @@ forgesight fit /data/mvtec_ad_2/can \
 
 The first run with pretrained weights may download torchvision's ResNet-18 weights.
 
+Evaluate the checkpoint on the same category's labeled public test split:
+
+```bash
+forgesight evaluate /data/mvtec_ad_2/can --checkpoint artifacts/can_patchmemory.pt --image-size 256
+```
+
+The command prints JSON with image-level metrics and per-domain results.
+Pixel AUROC is included only when the available masks support it.
+
+Measure checkpoint inference separately with a synthetic batch:
+
+```bash
+forgesight benchmark --checkpoint artifacts/can_patchmemory.pt --image-size 256 --batch-size 1
+```
+
+This prints median and p95 latency, throughput, and memory-bank size as JSON.
+It is a local inference measurement, not a dataset accuracy result.
+
 ## Architecture
 
 ```text
