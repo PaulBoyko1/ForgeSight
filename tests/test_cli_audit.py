@@ -1,6 +1,7 @@
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -27,3 +28,35 @@ def test_audit_cli_does_not_load_model(
     cli.main()
     report = json.loads(capsys.readouterr().out)
     assert report["splits"]["test_public"]["domains"]["shift_1"]["missing_anomalous_masks"] == 1
+
+
+def test_benchmark_reports_model_only_scope(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    sample = SimpleNamespace(shape=(2, 3, 64, 64))
+    sentinel = object()
+    monkeypatch.setattr(
+        sys, "argv",
+        [
+            "forgesight", "benchmark", "--checkpoint", "can.pt",
+            "--image-size", "64", "--batch-size", "2",
+        ],
+    )
+    monkeypatch.setattr(
+        cli.PatchMemory, "load", lambda path: sentinel if path == Path("can.pt") else None,
+    )
+    monkeypatch.setattr(cli.torch, "zeros", lambda *shape: sample if shape == sample.shape else None)
+
+    def measure(model: object, inputs: object) -> dict[str, float]:
+        assert model is sentinel
+        assert inputs is sample
+        return {"latency_median_ms": 2.0}
+
+    monkeypatch.setattr(cli, "benchmark_inference", measure)
+    cli.main()
+    assert json.loads(capsys.readouterr().out) == {
+        "scope": "model_inference_only",
+        "input": "synthetic_zeros",
+        "input_shape": [2, 3, 64, 64],
+        "latency_median_ms": 2.0,
+    }
