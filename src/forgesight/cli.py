@@ -11,6 +11,7 @@ import pandas as pd
 import torch
 from torch.utils.data import DataLoader
 
+from forgesight.data.audit import summarize_manifest
 from forgesight.data.mvtec import ManifestDataset, discover_category
 from forgesight.evaluation.benchmark import benchmark_inference
 from forgesight.evaluation.metrics import binary_anomaly_metrics, pixel_auroc
@@ -25,6 +26,9 @@ def build_parser() -> argparse.ArgumentParser:
     manifest = subparsers.add_parser("manifest", help="discover a MVTec-style category")
     manifest.add_argument("category", type=Path)
     manifest.add_argument("--output", type=Path, required=True)
+
+    audit = subparsers.add_parser("audit", help="report split, label, lighting, and mask counts")
+    audit.add_argument("category", type=Path)
 
     fit = subparsers.add_parser("fit", help="fit PatchMemory on normal training images")
     fit.add_argument("category", type=Path)
@@ -60,6 +64,9 @@ def main() -> None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         manifest.to_csv(args.output, index=False)
         print(f"wrote {len(manifest)} samples to {args.output}")
+        return
+    if args.command == "audit":
+        print(json.dumps(summarize_manifest(manifest), indent=2))
         return
     if args.command == "fit":
         _fit(args, manifest)
@@ -118,7 +125,10 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
         masks.append(batch_masks.numpy())
     all_scores = np.concatenate(scores)
     labels = test["label"].to_numpy(dtype=int)
-    report: dict[str, object] = {"image": binary_anomaly_metrics(labels, all_scores)}
+    report: dict[str, object] = {
+        "inputs": summarize_manifest(test),
+        "image": binary_anomaly_metrics(labels, all_scores),
+    }
     all_masks = np.concatenate(masks)
     all_maps = np.concatenate(maps)
     anomalous_rows = test["label"].to_numpy(dtype=bool)
