@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -115,6 +116,17 @@ def _fit(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
         print(f"validation threshold: {model.threshold:.6f}")
 
 
+def _evaluation_metadata(args: argparse.Namespace) -> dict[str, str | int]:
+    with args.checkpoint.open("rb") as checkpoint_file:
+        checkpoint_sha256 = hashlib.file_digest(checkpoint_file, "sha256").hexdigest()
+    return {
+        "category": args.category.name,
+        "checkpoint_sha256": checkpoint_sha256,
+        "image_size": args.image_size,
+        "batch_size": args.batch_size,
+    }
+
+
 def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
     test = manifest[manifest["split"].isin(["test", "test_public"])].reset_index(drop=True)
     if test.empty:
@@ -136,6 +148,7 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
     all_scores = np.concatenate(scores)
     labels = test["label"].to_numpy(dtype=int)
     report: dict[str, object] = {
+        "configuration": _evaluation_metadata(args),
         "inputs": summarize_manifest(test),
         "image": binary_anomaly_metrics(labels, all_scores),
     }

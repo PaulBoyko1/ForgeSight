@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -71,3 +72,21 @@ def test_evaluate_parser_accepts_opt_in_reference_domain() -> None:
     assert args.reference_domain == "regular"
     defaults = cli.build_parser().parse_args(["evaluate", "can", "--checkpoint", "can.pt"])
     assert defaults.reference_domain is None
+
+
+def test_evaluation_metadata_records_checkpoint_content(tmp_path: Path) -> None:
+    checkpoint = tmp_path / "can.pt"
+    content = b"synthetic checkpoint bytes"
+    checkpoint.write_bytes(content)
+    args = cli.build_parser().parse_args(
+        ["evaluate", "dataset/can", "--checkpoint", str(checkpoint), "--image-size", "64"]
+    )
+    result = cli._evaluation_metadata(args)
+    assert result == {
+        "category": "can",
+        "checkpoint_sha256": hashlib.sha256(content).hexdigest(),
+        "image_size": 64,
+        "batch_size": 8,
+    }
+    checkpoint.write_bytes(b"another checkpoint saved under the same name")
+    assert cli._evaluation_metadata(args)["checkpoint_sha256"] != result["checkpoint_sha256"]
