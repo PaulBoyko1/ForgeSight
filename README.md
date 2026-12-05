@@ -42,6 +42,14 @@ Create a manifest for one MVTec AD 2 category:
 forgesight manifest /data/mvtec_ad_2/can --output artifacts/can_manifest.csv
 ```
 
+Before training, audit the manifest without opening images or loading a model:
+
+```bash
+forgesight audit /data/mvtec_ad_2/can
+```
+
+The [MVTec AD 2 paper, Table 4](https://www.mvtec.com/fileadmin/Redaktion/mvtec.com/company/research/datasets/MVTecAD2_arXiv_preprint_2503.21622v1.pdf#page=6) lists 412 training, 46 validation, and 162 public test images (72 normal and 90 anomalous) for Can. Compare your local counts and check for missing public anomaly masks before training. These are published dataset counts, not ForgeSight results.
+
 Train a normal-only PatchMemory model:
 
 ```bash
