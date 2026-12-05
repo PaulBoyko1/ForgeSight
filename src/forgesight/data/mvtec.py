@@ -45,6 +45,8 @@ def discover_category(category_root: str | Path) -> pd.DataFrame:
             continue
         for image_path in sorted(path for path in split_root.rglob("*") if _is_image(path)):
             relative_path = image_path.relative_to(split_root)
+            if split == "test_public" and relative_path.parts[0] == "ground_truth":
+                continue
             defect_type = relative_path.parts[0] if len(relative_path.parts) > 1 else "good"
             if split in {"train", "validation"} and defect_type.lower() not in NORMAL_TOKENS:
                 raise ValueError(
@@ -84,6 +86,13 @@ def _infer_domain(relative_path: Path, defect_type: str) -> str:
 
 
 def _find_mask(root: Path, split: str, image_path: Path, defect_type: str) -> Path | None:
+    if split == "test_public":
+        mask_name = f"{image_path.stem}_mask{image_path.suffix}"
+        relative_mask = image_path.relative_to(root / split).with_name(mask_name)
+        public_mask = root / split / "ground_truth" / relative_mask
+        if _is_image(public_mask):
+            return public_mask
+
     candidates = [root / "ground_truth", root / f"ground_truth_{split}", root / "masks"]
     stem_variants = (f"{image_path.stem}_mask", image_path.stem)
     for base in candidates:
