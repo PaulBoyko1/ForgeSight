@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -15,6 +16,9 @@ from torchvision.transforms import v2
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 NORMAL_TOKENS = {"good", "normal", "ok"}
 PUBLIC_SPLITS = ("train", "validation", "test", "test_public")
+AD2_LIGHTING_STEM = re.compile(
+    r"[0-9]+_(regular|overexposed|underexposed|shift_[0-9]+)", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
@@ -38,6 +42,7 @@ def discover_category(category_root: str | Path) -> pd.DataFrame:
     if not root.is_dir():
         raise ValueError(f"category root does not exist: {root}")
 
+    has_public_split = (root / "test_public").is_dir()
     records: list[SampleRecord] = []
     for split in PUBLIC_SPLITS:
         split_root = root / split
@@ -57,7 +62,9 @@ def discover_category(category_root: str | Path) -> pd.DataFrame:
                 if split in {"train", "validation"}
                 else int(defect_type.lower() not in NORMAL_TOKENS)
             )
-            domain = _infer_domain(relative_path, defect_type)
+            domain = _infer_domain(
+                relative_path, defect_type, ad2=has_public_split and split != "test"
+            )
             mask = _find_mask(root, split, image_path, defect_type) if label == 1 else None
             records.append(
                 SampleRecord(
@@ -78,11 +85,15 @@ def _is_image(path: Path) -> bool:
     return path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
 
 
-def _infer_domain(relative_path: Path, defect_type: str) -> str:
+def _infer_domain(relative_path: Path, defect_type: str, *, ad2: bool) -> str:
     # Some datasets encode acquisition/lighting conditions as intermediate folders.
     parents = relative_path.parts[:-1]
     candidates = [part for part in parents if part.lower() != defect_type.lower()]
-    return "/".join(candidates) if candidates else "default"
+    if candidates:
+        return "/".join(candidates)
+    if ad2 and (lighting := AD2_LIGHTING_STEM.fullmatch(relative_path.stem)):
+        return lighting.group(1).lower()
+    return "default"
 
 
 def _find_mask(root: Path, split: str, image_path: Path, defect_type: str) -> Path | None:

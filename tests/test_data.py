@@ -79,3 +79,26 @@ def test_discover_preserves_classic_root_level_masks(tmp_path: Path) -> None:
     assert manifest[["image_path", "split", "label", "mask_path"]].values.tolist() == [
         [str(bad), "test", 1, str(mask)]
     ]
+
+
+def test_discover_groups_ad2_lighting_without_changing_classic_layout(tmp_path: Path) -> None:
+    root = tmp_path / "can"
+    samples = {
+        "train/good/012_regular.png": "regular",
+        "validation/good/018_regular.png": "regular",
+        "test_public/good/020_overexposed.png": "overexposed",
+        "test_public/good/020_underexposed.png": "underexposed",
+        "test_public/bad/021_shift_1.png": "shift_1",
+        "test_public/bad/021_SHIFT_2.PNG": "shift_2",
+        "test_public/bad/021_shift_3.png": "shift_3",
+        "test_public/good/lighting_folder/022_regular.png": "lighting_folder",
+        "test_public/good/023_regular_preview.png": "default",
+        "test/good/024_regular.png": "default",
+    }
+    for path in samples:
+        _image(root / path)
+
+    manifest = discover_category(root).set_index("image_path")
+    assert manifest["domain"].to_dict() == {
+        str(root / path): domain for path, domain in samples.items()
+    }
