@@ -45,3 +45,11 @@ def test_domain_report_tracks_degradation() -> None:
     shift = result[result["domain"] == "shift"].iloc[0]
     assert base["auroc_degradation"] == pytest.approx(0.0)
     assert shift["auroc_degradation"] >= 0.0
+
+
+def test_missing_reference_domain_is_not_silently_skipped() -> None:
+    frame = pd.DataFrame(
+        {"domain": ["regular", "shift_1"], "label": [0, 1], "score": [0.1, 0.9]}
+    )
+    with pytest.raises(ValueError, match="reference domain 'regular' has no evaluable rows"):
+        metrics_by_domain(frame, reference_domain="regular")
