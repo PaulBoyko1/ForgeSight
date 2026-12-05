@@ -44,6 +44,10 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--image-size", type=int, default=256)
     evaluate.add_argument("--batch-size", type=int, default=8)
 
+    evaluate.add_argument(
+        "--reference-domain", help="report AUROC change from a named lighting domain"
+    )
+
     benchmark = subparsers.add_parser("benchmark", help="benchmark checkpoint inference")
     benchmark.add_argument("--checkpoint", type=Path, required=True)
     benchmark.add_argument("--image-size", type=int, default=256)
@@ -148,6 +152,8 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
         report["pixel_auroc_status"] = "missing_anomaly_masks"
     domain_frame = test[["domain", "label"]].copy()
     domain_frame["score"] = all_scores
-    grouped = metrics_by_domain(domain_frame)
+    grouped = metrics_by_domain(domain_frame, reference_domain=args.reference_domain)
+    if args.reference_domain is not None:
+        report["reference_domain"] = args.reference_domain
     report["domains"] = grouped.to_dict(orient="records")
     print(json.dumps(report, indent=2))

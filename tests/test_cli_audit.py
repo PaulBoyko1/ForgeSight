@@ -62,3 +62,12 @@ def test_benchmark_reports_model_only_scope(
         "input_shape": [2, 3, 64, 64],
         "latency_median_ms": 2.0,
     }
+
+
+def test_evaluate_parser_accepts_opt_in_reference_domain() -> None:
+    args = cli.build_parser().parse_args(
+        ["evaluate", "can", "--checkpoint", "can.pt", "--reference-domain", "regular"]
+    )
+    assert args.reference_domain == "regular"
+    defaults = cli.build_parser().parse_args(["evaluate", "can", "--checkpoint", "can.pt"])
+    assert defaults.reference_domain is None

@@ -20,7 +20,9 @@ def metrics_by_domain(frame: pd.DataFrame, *, reference_domain: str | None = Non
         metrics = binary_anomaly_metrics(group["label"].to_numpy(), group["score"].to_numpy())
         rows.append({"domain": str(domain), "samples": len(group), **metrics})
     result = pd.DataFrame(rows)
-    if reference_domain is not None and not result.empty:
+    if reference_domain is not None:
+        if result.empty:
+            raise ValueError(f"reference domain {reference_domain!r} has no evaluable rows")
         match = result[result["domain"] == reference_domain]
         if match.empty:
             raise ValueError(f"reference domain {reference_domain!r} has no evaluable rows")
