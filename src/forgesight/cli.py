@@ -56,7 +56,13 @@ def main() -> None:
     if args.command == "benchmark":
         model = PatchMemory.load(args.checkpoint)
         sample = torch.zeros(args.batch_size, 3, args.image_size, args.image_size)
-        print(json.dumps(benchmark_inference(model, sample), indent=2))
+        report = {
+            "scope": "model_inference_only",
+            "input": "synthetic_zeros",
+            "input_shape": list(sample.shape),
+            **benchmark_inference(model, sample),
+        }
+        print(json.dumps(report, indent=2))
         return
 
     manifest = discover_category(args.category)
@@ -135,6 +141,11 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
     if not anomalous_rows.any() or test.loc[anomalous_rows, "mask_path"].notna().all():
         if len(np.unique(all_masks)) >= 2:
             report["pixel_auroc"] = pixel_auroc(all_masks, all_maps)
+            report["pixel_auroc_status"] = "computed"
+        else:
+            report["pixel_auroc_status"] = "single_pixel_class"
+    else:
+        report["pixel_auroc_status"] = "missing_anomaly_masks"
     domain_frame = test[["domain", "label"]].copy()
     domain_frame["score"] = all_scores
     grouped = metrics_by_domain(domain_frame)
