@@ -7,7 +7,7 @@ from forgesight.evaluation.metrics import (
     pixel_auroc,
     threshold_anomaly_metrics,
 )
-from forgesight.evaluation.shift import metrics_by_domain
+from forgesight.evaluation.shift import domain_metric_omissions, metrics_by_domain
 
 
 def test_binary_metrics_perfect_ranking() -> None:
@@ -78,3 +78,18 @@ def test_threshold_metrics_leave_unavailable_rate_undefined() -> None:
     result = threshold_anomaly_metrics(np.array([0]), np.array([0.5]), threshold=0.5)
     assert result["recall"] is None
     assert result["false_positive_rate"] == 0
+
+
+def test_omitted_domains_report_counts_and_reason() -> None:
+    frame = pd.DataFrame(
+        {
+            "domain": ["regular", "regular", "shift_1", "shift_2"],
+            "label": [0, 1, 1, 0],
+            "score": [0.1, 0.9, 0.8, 0.2],
+        }
+    )
+    assert metrics_by_domain(frame)["domain"].tolist() == ["regular"]
+    assert domain_metric_omissions(frame) == [
+        {"domain": "shift_1", "normal": 0, "anomalous": 1, "reason": "single_image_class"},
+        {"domain": "shift_2", "normal": 1, "anomalous": 0, "reason": "single_image_class"},
+    ]
