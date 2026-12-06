@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 from sklearn.metrics import average_precision_score, roc_auc_score
 
@@ -49,3 +51,30 @@ def pixel_auroc(masks: np.ndarray, anomaly_maps: np.ndarray) -> float:
     if len(np.unique(binary_masks)) < 2:
         raise ValueError("pixel AUROC requires both normal and anomalous pixels")
     return float(roc_auc_score(binary_masks, finite_maps))
+
+
+def threshold_anomaly_metrics(
+    labels: np.ndarray, scores: np.ndarray, *, threshold: float,
+) -> dict[str, float | int | None]:
+    """Describe the checkpoint operating point without recalibrating on test data."""
+    binary_labels = _binary_labels(labels, name="labels")
+    finite_scores = _finite_scores(scores, name="scores")
+    if binary_labels.shape != finite_scores.shape:
+        raise ValueError("labels and scores must have identical shapes")
+    if not math.isfinite(threshold):
+        raise ValueError("threshold must be finite")
+    anomalous = binary_labels == 1
+    predicted = finite_scores > threshold
+    true_positive = int(np.count_nonzero(predicted & anomalous))
+    false_positive = int(np.count_nonzero(predicted & ~anomalous))
+    positives = int(np.count_nonzero(anomalous))
+    negatives = len(anomalous) - positives
+    return {
+        "threshold": threshold,
+        "true_positive": true_positive,
+        "false_positive": false_positive,
+        "true_negative": negatives - false_positive,
+        "false_negative": positives - true_positive,
+        "recall": true_positive / positives if positives else None,
+        "false_positive_rate": false_positive / negatives if negatives else None,
+    }
