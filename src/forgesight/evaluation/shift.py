@@ -29,3 +29,23 @@ def metrics_by_domain(frame: pd.DataFrame, *, reference_domain: str | None = Non
         reference = float(match.iloc[0]["auroc"])
         result["auroc_degradation"] = reference - result["auroc"]
     return result
+
+
+def domain_metric_omissions(frame: pd.DataFrame) -> list[dict[str, str | int]]:
+    """Identify single-class domains explicitly rather than implying they were absent."""
+    rows: list[dict[str, str | int]] = []
+    for domain, group in frame.groupby("domain", sort=True):
+        labels = group["label"]
+        if labels.nunique() != 1:
+            continue
+        normal = int((labels == 0).sum())
+        anomalous = int((labels == 1).sum())
+        rows.append(
+            {
+                "domain": str(domain),
+                "normal": normal,
+                "anomalous": anomalous,
+                "reason": "single_image_class",
+            }
+        )
+    return rows

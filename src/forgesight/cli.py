@@ -20,7 +20,7 @@ from forgesight.evaluation.metrics import (
     pixel_auroc,
     threshold_anomaly_metrics,
 )
-from forgesight.evaluation.shift import metrics_by_domain
+from forgesight.evaluation.shift import domain_metric_omissions, metrics_by_domain
 from forgesight.models.patch_memory import PatchMemory
 
 
@@ -177,4 +177,5 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
     if args.reference_domain is not None:
         report["reference_domain"] = args.reference_domain
     report["domains"] = grouped.to_dict(orient="records")
+    report["domain_metric_omissions"] = domain_metric_omissions(domain_frame)
     print(json.dumps(report, indent=2))
