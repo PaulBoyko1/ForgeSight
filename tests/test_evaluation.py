@@ -2,7 +2,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from forgesight.evaluation.metrics import binary_anomaly_metrics, pixel_auroc
+from forgesight.evaluation.metrics import (
+    binary_anomaly_metrics,
+    pixel_auroc,
+    threshold_anomaly_metrics,
+)
 from forgesight.evaluation.shift import metrics_by_domain
 
 
@@ -53,3 +57,24 @@ def test_missing_reference_domain_is_not_silently_skipped() -> None:
     )
     with pytest.raises(ValueError, match="reference domain 'regular' has no evaluable rows"):
         metrics_by_domain(frame, reference_domain="regular")
+
+
+def test_threshold_metrics_use_saved_cutoff_without_retuning() -> None:
+    result = threshold_anomaly_metrics(
+        np.array([0, 0, 1, 1]), np.array([0.5, 0.9, 0.9, 0.1]), threshold=0.5,
+    )
+    assert result == {
+        "threshold": 0.5,
+        "true_positive": 1,
+        "false_positive": 1,
+        "true_negative": 1,
+        "false_negative": 1,
+        "recall": 0.5,
+        "false_positive_rate": 0.5,
+    }
+
+
+def test_threshold_metrics_leave_unavailable_rate_undefined() -> None:
+    result = threshold_anomaly_metrics(np.array([0]), np.array([0.5]), threshold=0.5)
+    assert result["recall"] is None
+    assert result["false_positive_rate"] == 0

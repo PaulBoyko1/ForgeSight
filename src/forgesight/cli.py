@@ -15,7 +15,11 @@ from torch.utils.data import DataLoader
 from forgesight.data.audit import summarize_manifest
 from forgesight.data.mvtec import ManifestDataset, discover_category
 from forgesight.evaluation.benchmark import benchmark_inference
-from forgesight.evaluation.metrics import binary_anomaly_metrics, pixel_auroc
+from forgesight.evaluation.metrics import (
+    binary_anomaly_metrics,
+    pixel_auroc,
+    threshold_anomaly_metrics,
+)
 from forgesight.evaluation.shift import metrics_by_domain
 from forgesight.models.patch_memory import PatchMemory
 
@@ -152,6 +156,10 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
         "inputs": summarize_manifest(test),
         "image": binary_anomaly_metrics(labels, all_scores),
     }
+    report["operating_point"] = (
+        threshold_anomaly_metrics(labels, all_scores, threshold=model.threshold)
+        if model.threshold is not None else None
+    )
     all_masks = np.concatenate(masks)
     all_maps = np.concatenate(maps)
     anomalous_rows = test["label"].to_numpy(dtype=bool)
