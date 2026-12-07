@@ -90,3 +90,10 @@ def test_evaluation_metadata_records_checkpoint_content(tmp_path: Path) -> None:
     }
     checkpoint.write_bytes(b"another checkpoint saved under the same name")
     assert cli._evaluation_metadata(args)["checkpoint_sha256"] != result["checkpoint_sha256"]
+
+
+def test_fit_parser_keeps_pretraining_unless_offline_override_is_set() -> None:
+    parser = cli.build_parser()
+    common = ["fit", "synthetic", "--checkpoint", "smoke.pt"]
+    assert parser.parse_args(common).untrained_backbone is False
+    assert parser.parse_args([*common, "--untrained-backbone"]).untrained_backbone is True
