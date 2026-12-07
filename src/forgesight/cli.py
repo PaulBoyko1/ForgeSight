@@ -21,6 +21,7 @@ from forgesight.evaluation.metrics import (
     threshold_anomaly_metrics,
 )
 from forgesight.evaluation.shift import domain_metric_omissions, metrics_by_domain
+from forgesight.models.features import ResNet18PatchExtractor
 from forgesight.models.patch_memory import PatchMemory
 
 
@@ -42,6 +43,11 @@ def build_parser() -> argparse.ArgumentParser:
     fit.add_argument("--batch-size", type=int, default=8)
     fit.add_argument("--coreset-ratio", type=float, default=0.05)
     fit.add_argument("--validation-quantile", type=float, default=0.995)
+
+    fit.add_argument(
+        "--untrained-backbone", action="store_true",
+        help="skip pretrained weights for offline smoke checks, not benchmark comparisons",
+    )
 
     evaluate = subparsers.add_parser("evaluate", help="evaluate a checkpoint on public test data")
     evaluate.add_argument("category", type=Path)
@@ -99,7 +105,8 @@ def _fit(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
         batch_size=args.batch_size,
         shuffle=False,
     )
-    model = PatchMemory(coreset_ratio=args.coreset_ratio)
+    extractor = ResNet18PatchExtractor(pretrained=False) if args.untrained_backbone else None
+    model = PatchMemory(extractor, coreset_ratio=args.coreset_ratio)
     model.fit_loader(train_loader)
 
     if not validation.empty:
