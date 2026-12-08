@@ -54,6 +54,9 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--checkpoint", type=Path, required=True)
     evaluate.add_argument("--image-size", type=int, default=256)
     evaluate.add_argument("--batch-size", type=int, default=8)
+    evaluate.add_argument(
+        "--image-only", action="store_true", help="skip pixel metrics to reduce peak memory",
+    )
 
     evaluate.add_argument(
         "--reference-domain", help="report AUROC change from a named lighting domain"
@@ -142,6 +145,9 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
     test = manifest[manifest["split"].isin(["test", "test_public"])].reset_index(drop=True)
     if test.empty:
         raise SystemExit("no labeled public test images found")
+    anomalous_rows = test["label"].to_numpy(dtype=bool)
+    complete_masks = bool(test.loc[anomalous_rows, "mask_path"].notna().all())
+    collect_pixels = complete_masks and not args.image_only
     model = PatchMemory.load(args.checkpoint)
     loader = DataLoader(
         ManifestDataset(test, image_size=args.image_size),
@@ -154,8 +160,9 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
     for images, _, batch_masks, _ in loader:
         prediction = model.predict(images)
         scores.append(prediction.image_scores.cpu().numpy())
-        maps.append(prediction.anomaly_maps.cpu().numpy())
-        masks.append(batch_masks.numpy())
+        if collect_pixels:
+            maps.append(prediction.anomaly_maps.cpu().numpy())
+            masks.append(batch_masks.numpy())
     all_scores = np.concatenate(scores)
     labels = test["label"].to_numpy(dtype=int)
     report: dict[str, object] = {
@@ -167,17 +174,17 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
         threshold_anomaly_metrics(labels, all_scores, threshold=model.threshold)
         if model.threshold is not None else None
     )
-    all_masks = np.concatenate(masks)
-    all_maps = np.concatenate(maps)
-    anomalous_rows = test["label"].to_numpy(dtype=bool)
-    if not anomalous_rows.any() or test.loc[anomalous_rows, "mask_path"].notna().all():
+    if args.image_only:
+        report["pixel_auroc_status"] = "disabled_by_request"
+    elif not collect_pixels:
+        report["pixel_auroc_status"] = "missing_anomaly_masks"
+    else:
+        all_masks = np.concatenate(masks)
         if len(np.unique(all_masks)) >= 2:
-            report["pixel_auroc"] = pixel_auroc(all_masks, all_maps)
+            report["pixel_auroc"] = pixel_auroc(all_masks, np.concatenate(maps))
             report["pixel_auroc_status"] = "computed"
         else:
             report["pixel_auroc_status"] = "single_pixel_class"
-    else:
-        report["pixel_auroc_status"] = "missing_anomaly_masks"
     domain_frame = test[["domain", "label"]].copy()
     domain_frame["score"] = all_scores
     grouped = metrics_by_domain(domain_frame, reference_domain=args.reference_domain)

@@ -47,7 +47,11 @@ def test_synthetic_category_fit_checkpoint_evaluate(
         torch.manual_seed(7)
         assert "validation threshold:" in invoke("fit", *common, "--untrained-backbone")
         report = json.loads(invoke("evaluate", *common, "--reference-domain", "regular"))
+        image_only = json.loads(invoke("evaluate", *common, "--image-only"))
 
+    assert image_only["image"] == report["image"]
+    assert image_only["pixel_auroc_status"] == "disabled_by_request"
+    assert "pixel_auroc" not in image_only
     assert checkpoint.is_file()
     assert report["configuration"]["category"] == "synthetic"
     assert report["inputs"]["images"] == 3
