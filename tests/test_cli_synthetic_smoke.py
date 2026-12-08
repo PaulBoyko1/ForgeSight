@@ -1,5 +1,6 @@
 """Offline CLI smoke test using generated images, not benchmark data."""
 
+import csv
 import json
 import sys
 from pathlib import Path
@@ -43,15 +44,30 @@ def test_synthetic_category_fit_checkpoint_evaluate(
 
     checkpoint = tmp_path / "artifacts" / "smoke.pt"
     common = ("--checkpoint", str(checkpoint), "--image-size", "32", "--batch-size", "2")
+    scores = tmp_path / "exports" / "scores.csv"
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(7)
         assert "validation threshold:" in invoke("fit", *common, "--untrained-backbone")
         report = json.loads(invoke("evaluate", *common, "--reference-domain", "regular"))
-        image_only = json.loads(invoke("evaluate", *common, "--image-only"))
+        image_only = json.loads(
+            invoke("evaluate", *common, "--image-only", "--scores-csv", str(scores))
+        )
 
     assert image_only["image"] == report["image"]
     assert image_only["pixel_auroc_status"] == "disabled_by_request"
     assert "pixel_auroc" not in image_only
+    with scores.open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["image_path"] for row in rows] == [
+        "test_public/bad/000_regular.png",
+        "test_public/bad/000_shift_1.png",
+        "test_public/good/000_regular.png",
+    ]
+    assert [int(row["label"]) for row in rows] == [1, 1, 0]
+    cutoff = image_only["operating_point"]["threshold"]
+    for row in rows:
+        predicted = float(row["anomaly_score"]) > cutoff
+        assert row["predicted_anomaly"] == str(predicted)
     assert checkpoint.is_file()
     assert report["configuration"]["category"] == "synthetic"
     assert report["inputs"]["images"] == 3

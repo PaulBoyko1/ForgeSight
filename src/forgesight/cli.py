@@ -59,6 +59,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     evaluate.add_argument(
+        "--scores-csv", type=Path, help="write a new CSV of per-image scores for error analysis",
+    )
+    evaluate.add_argument(
         "--reference-domain", help="report AUROC change from a named lighting domain"
     )
 
@@ -141,6 +144,27 @@ def _evaluation_metadata(args: argparse.Namespace) -> dict[str, str | int]:
     }
 
 
+def _write_scores_csv(
+    output: Path,
+    category: Path,
+    test: pd.DataFrame,
+    scores: np.ndarray,
+    threshold: float | None,
+) -> None:
+    rows = test[["image_path", "split", "domain", "label"]].copy()
+    rows["image_path"] = [
+        Path(image).relative_to(category).as_posix() for image in rows["image_path"]
+    ]
+    rows["anomaly_score"] = scores
+    rows["predicted_anomaly"] = scores > threshold if threshold is not None else None
+    output.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with output.open("x", encoding="utf-8", newline="") as stream:
+            rows.to_csv(stream, index=False)
+    except FileExistsError as exc:
+        raise SystemExit(f"score CSV already exists: {output}") from exc
+
+
 def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
     test = manifest[manifest["split"].isin(["test", "test_public"])].reset_index(drop=True)
     if test.empty:
@@ -192,4 +216,6 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
         report["reference_domain"] = args.reference_domain
     report["domains"] = grouped.to_dict(orient="records")
     report["domain_metric_omissions"] = domain_metric_omissions(domain_frame)
+    if args.scores_csv is not None:
+        _write_scores_csv(args.scores_csv, args.category, test, all_scores, model.threshold)
     print(json.dumps(report, indent=2))
