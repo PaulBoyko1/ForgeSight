@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -58,6 +59,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--image-only", action="store_true", help="skip pixel metrics to reduce peak memory",
     )
 
+    evaluate.add_argument(
+        "--time-inference", action="store_true",
+        help="measure CPU model time on actual evaluation batches",
+    )
     evaluate.add_argument(
         "--scores-csv", type=Path, help="write a new CSV of per-image scores for error analysis",
     )
@@ -181,8 +186,14 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
     scores: list[np.ndarray] = []
     maps: list[np.ndarray] = []
     masks: list[np.ndarray] = []
+    batch_seconds: list[float] = []
     for images, _, batch_masks, _ in loader:
-        prediction = model.predict(images)
+        if args.time_inference:
+            start = time.perf_counter()
+            prediction = model.predict(images)
+            batch_seconds.append(time.perf_counter() - start)
+        else:
+            prediction = model.predict(images)
         scores.append(prediction.image_scores.cpu().numpy())
         if collect_pixels:
             maps.append(prediction.anomaly_maps.cpu().numpy())
@@ -194,6 +205,17 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
         "inputs": summarize_manifest(test),
         "image": binary_anomaly_metrics(labels, all_scores),
     }
+    if batch_seconds:
+        elapsed = sum(batch_seconds)
+        report["inference_timing"] = {
+            "scope": "cpu_model_predict_only",
+            "warmup_batches": 0,
+            "batches": len(batch_seconds),
+            "images": len(test),
+            "total_seconds": elapsed,
+            "median_batch_ms": float(np.median(batch_seconds)) * 1000,
+            "images_per_second": len(test) / elapsed if elapsed > 0 else None,
+        }
     report["operating_point"] = (
         threshold_anomaly_metrics(labels, all_scores, threshold=model.threshold)
         if model.threshold is not None else None

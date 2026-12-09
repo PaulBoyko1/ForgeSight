@@ -50,10 +50,21 @@ def test_synthetic_category_fit_checkpoint_evaluate(
         assert "validation threshold:" in invoke("fit", *common, "--untrained-backbone")
         report = json.loads(invoke("evaluate", *common, "--reference-domain", "regular"))
         image_only = json.loads(
-            invoke("evaluate", *common, "--image-only", "--scores-csv", str(scores))
+            invoke(
+                "evaluate", *common, "--image-only", "--scores-csv", str(scores),
+                "--time-inference",
+            )
         )
 
     assert image_only["image"] == report["image"]
+    assert "inference_timing" not in report
+    timing = image_only["inference_timing"]
+    assert timing["scope"] == "cpu_model_predict_only"
+    assert timing["warmup_batches"] == 0
+    assert timing["batches"] == 2
+    assert timing["images"] == 3
+    assert timing["total_seconds"] > 0
+    assert timing["images_per_second"] == pytest.approx(3 / timing["total_seconds"])
     assert image_only["pixel_auroc_status"] == "disabled_by_request"
     assert "pixel_auroc" not in image_only
     with scores.open(newline="", encoding="utf-8") as stream:
