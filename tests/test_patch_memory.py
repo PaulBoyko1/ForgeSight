@@ -53,6 +53,7 @@ def test_resnet_extractor_checkpoint_roundtrip(tmp_path) -> None:
     extractor = ResNet18PatchExtractor(pretrained=False)
     assert all(not parameter.requires_grad for parameter in extractor.parameters())
     model = PatchMemory(extractor, coreset_ratio=0.1)
+    model.backbone_initialization = "random"
     normal = torch.zeros(1, 3, 32, 32)
     model.fit_embeddings(normal)
     path = tmp_path / "model.pt"
@@ -60,6 +61,12 @@ def test_resnet_extractor_checkpoint_roundtrip(tmp_path) -> None:
     restored = PatchMemory.load(path)
     prediction = restored.predict(normal)
     assert prediction.anomaly_maps.shape == (1, 1, 32, 32)
+    assert restored.backbone_initialization == "random"
+
+    payload = torch.load(path, weights_only=True)
+    del payload["backbone_initialization"]
+    torch.save(payload, path)
+    assert PatchMemory.load(path).backbone_initialization == "unknown"
 
 
 def test_checkpoint_rejects_nonfinite_memory_bank(tmp_path) -> None:

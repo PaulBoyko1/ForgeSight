@@ -118,6 +118,7 @@ def _fit(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
     )
     extractor = ResNet18PatchExtractor(pretrained=False) if args.untrained_backbone else None
     model = PatchMemory(extractor, coreset_ratio=args.coreset_ratio)
+    model.backbone_initialization = "random" if args.untrained_backbone else "imagenet_pretrained"
     model.fit_loader(train_loader)
 
     if not validation.empty:
@@ -200,8 +201,10 @@ def _evaluate(args: argparse.Namespace, manifest: pd.DataFrame) -> None:
             masks.append(batch_masks.numpy())
     all_scores = np.concatenate(scores)
     labels = test["label"].to_numpy(dtype=int)
+    configuration = _evaluation_metadata(args)
+    configuration["backbone_initialization"] = model.backbone_initialization
     report: dict[str, object] = {
-        "configuration": _evaluation_metadata(args),
+        "configuration": configuration,
         "inputs": summarize_manifest(test),
         "image": binary_anomaly_metrics(labels, all_scores),
     }

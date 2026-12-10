@@ -81,6 +81,7 @@ def test_synthetic_category_fit_checkpoint_evaluate(
         assert row["predicted_anomaly"] == str(predicted)
     assert checkpoint.is_file()
     assert report["configuration"]["category"] == "synthetic"
+    assert report["configuration"]["backbone_initialization"] == "random"
     assert report["inputs"]["images"] == 3
     assert 0 <= report["image"]["auroc"] <= 1
     assert report["pixel_auroc_status"] == "computed"
