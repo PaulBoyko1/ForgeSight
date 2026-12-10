@@ -124,6 +124,7 @@ class PatchMemory(nn.Module):
         self.distance_chunk_size = _positive_int(distance_chunk_size, "distance_chunk_size")
         self.register_buffer("memory_bank", torch.empty(0, 0), persistent=True)
         self.threshold: float | None = None
+        self.backbone_initialization = "unknown"
         self.eval()
 
     @torch.inference_mode()
@@ -214,6 +215,7 @@ class PatchMemory(nn.Module):
             "version": 1,
             "extractor": "resnet18_multiscale",
             "extractor_state": self.extractor.state_dict(),
+            "backbone_initialization": self.backbone_initialization,
             "memory_bank": self.memory_bank.detach().cpu(),
             "threshold": self.threshold,
             "coreset_ratio": self.coreset_ratio,
@@ -246,6 +248,11 @@ class PatchMemory(nn.Module):
         threshold_value = payload.get("threshold")
         threshold = None if threshold_value is None else _finite_threshold(threshold_value)
 
+        initialization = payload.get("backbone_initialization", "unknown")
+        if not isinstance(initialization, str) or initialization not in (
+            "imagenet_pretrained", "random", "unknown",
+        ):
+            raise ValueError("unsupported checkpoint backbone_initialization")
         extractor = ResNet18PatchExtractor(pretrained=False)
         extractor.load_state_dict(extractor_state)
         model = cls(
@@ -255,6 +262,7 @@ class PatchMemory(nn.Module):
         )
         model.memory_bank = memory_bank.detach().to(device)
         model.threshold = threshold
+        model.backbone_initialization = initialization
         model.to(device)
         model.eval()
         return model
